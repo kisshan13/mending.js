@@ -107,23 +107,21 @@ Instrumentation is available from the `mending.js/instrumentation` subpath. It u
 ```typescript
 import {
 	EventCollector,
-	FrameInstrumentation,
 	InstrumentationContext,
+	RuntimeInstrumentation,
 } from 'mending.js/instrumentation'
 
 const context = new InstrumentationContext()
 const collector = new EventCollector()
 
-new FrameInstrumentation(context, collector).install()
+new RuntimeInstrumentation(context, collector).install()
 
-await context.run({ traceId: 'trace-1', frameId: 'root-frame' }, () =>
-	runtime.execute({ name: 'World' })
-)
+await runtime.execute({ name: 'World' })
 
 console.log(collector.getEvents())
 ```
 
-The collector records `frame:start`, `frame:completed`, and `frame:error` events while a context is active. `FrameInstrumentation.install()` patches `Frame.prototype.call`, so install it once during application setup.
+The collector records runtime and frame lifecycle events. `RuntimeInstrumentation.install()` patches the runtime boundary and automatically installs frame instrumentation, so callers do not need to wrap `runtime.execute()` in `InstrumentationContext.run()`. Set `runtimeId` in `new Runtime({ registry, runtimeId })` when a stable runtime identity is needed; trace and execution IDs are generated automatically.
 
 ## Execution results
 
@@ -291,16 +289,16 @@ See the [examples](./examples) directory for basic execution, spawning, multiple
 
 ### `Runtime`
 
-| API                                   | Behavior                                                       |
-| ------------------------------------- | -------------------------------------------------------------- |
-| `new Runtime({ registry, state? })`   | Create a runtime. `registry` is required; `state` is optional. |
-| `setDefault(callable)`                | Set and register the entrypoint.                               |
-| `register(callable)`                  | Register an additional callable.                               |
-| `execute(data): Promise<FrameResult>` | Start or continue execution.                                   |
-| `persist()`                           | Return a serializable runtime snapshot.                        |
-| `Runtime.load({ registry, data })`    | Load a snapshot using a callable registry.                     |
-| `getStatus()`                         | Return a promise with the current status value.                |
-| `shutdown()`                          | Call the runtime state's registry-listener cleanup.            |
+| API                                             | Behavior                                                                        |
+| ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| `new Runtime({ registry, state?, runtimeId? })` | Create a runtime. `registry` is required; `state` and `runtimeId` are optional. |
+| `setDefault(callable)`                          | Set and register the entrypoint.                                                |
+| `register(callable)`                            | Register an additional callable.                                                |
+| `execute(data): Promise<FrameResult>`           | Start or continue execution.                                                    |
+| `persist()`                                     | Return a serializable runtime snapshot.                                         |
+| `Runtime.load({ registry, data })`              | Load a snapshot using a callable registry.                                      |
+| `getStatus()`                                   | Return a promise with the current status value.                                 |
+| `shutdown()`                                    | Call the runtime state's registry-listener cleanup.                             |
 
 `RuntimeOpts` is `{ registry: CallableRegistry; state?: RuntimeState }`. `ExecutionParams` is currently typed as `any`. `Status` is declared as `'idle' | 'running'`, but the supplied implementation does not update `status` during execution; do not use `getStatus()` as a dependable activity signal yet.
 

@@ -1,16 +1,25 @@
 export type InstrumentationEventType =
-    | 'frame:start'
-    | 'frame:completed'
-    | 'frame:error'
+	| 'runtime:start'
+	| 'runtime:resume'
+	| 'runtime:spawn'
+	| 'runtime:wait'
+	| 'runtime:completed'
+	| 'runtime:error'
+	| 'runtime:shutdown'
+	| 'frame:start'
+	| 'frame:completed'
+	| 'frame:error'
 
 export interface InstrumentationEvent {
-    type: InstrumentationEventType
-    timestamp: number
+	type: InstrumentationEventType
+	timestamp: number
 
-    traceId: string
-    frameId: string
-    parentFrameId?: string
-    callableId?: string
+	runtimeId?: string
+	traceId: string
+	executionId?: string
+	frameId?: string
+	parentFrameId?: string
+	callableId?: string
 
-    data?: Record<string, any>
+	data?: Record<string, any>
 }

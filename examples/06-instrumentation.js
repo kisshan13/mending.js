@@ -1,8 +1,8 @@
 import { Callable, CallableRegistry, Runtime } from '../dist/index.js'
 import {
 	EventCollector,
-	FrameInstrumentation,
 	InstrumentationContext,
+	RuntimeInstrumentation,
 } from '../dist/instrumentation/index.js'
 
 const registry = new CallableRegistry()
@@ -26,17 +26,14 @@ const orchestrator = new Callable(
 
 const registryContext = new InstrumentationContext()
 const collector = new EventCollector()
-const instrumentation = new FrameInstrumentation(registryContext, collector)
+const instrumentation = new RuntimeInstrumentation(registryContext, collector)
 instrumentation.install()
 
-const runtime = new Runtime({ registry })
+const runtime = new Runtime({ registry, runtimeId: 'runtime-001' })
 runtime.register(worker)
 runtime.setDefault(orchestrator)
 
-const result = await registryContext.run(
-	{ traceId: 'trace-1', frameId: 'runtime-entry' },
-	() => runtime.execute({ value: 21 })
-)
+const result = await runtime.execute({ value: 21 })
 
 console.log(result.type)
 console.log(result.data)

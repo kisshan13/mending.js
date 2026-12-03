@@ -1,6 +1,11 @@
 import Runtime from './runtime/core.js'
 import { Callable, CallableContext, CallableFn } from './runtime/callable.js'
-import { ExecutionParams, RuntimeOpts, Status } from './runtime/core.js'
+import {
+	ExecutionParams,
+	RuntimeInstrumentationHooks,
+	RuntimeOpts,
+	Status,
+} from './runtime/core.js'
 import {
 	FrameMissingSpawnId,
 	RuntimeCallableNotFound,
@@ -33,6 +38,7 @@ export {
 	ExecutionParams,
 	RuntimeOpts,
 	Status,
+	RuntimeInstrumentationHooks,
 	FrameMissingSpawnId,
 	RuntimeCallableNotFound,
 	RuntimeEntrypointError,

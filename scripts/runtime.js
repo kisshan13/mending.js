@@ -2,14 +2,14 @@ import { Callable, CallableRegistry, Runtime } from '../dist/index.js'
 
 import {
 	EventCollector,
-	FrameInstrumentation,
 	InstrumentationContext,
+	RuntimeInstrumentation,
 } from '../dist/instrumentation/index.js'
 
 const context = new InstrumentationContext()
 const collector = new EventCollector()
 
-const frameInstrumentation = new FrameInstrumentation(context, collector)
+const frameInstrumentation = new RuntimeInstrumentation(context, collector)
 
 frameInstrumentation.install()
 
@@ -52,29 +52,17 @@ const baseCallable = new Callable('1', async (ctx) => {
 
 registry.add(baseCallable, secondCallable, thirdCallable)
 
-const runtime = new Runtime({ registry: registry })
+const runtime = new Runtime({ registry: registry, runtimeId: 'runtime-001' })
 
 runtime.register(secondCallable)
 runtime.register(thirdCallable)
 runtime.setDefault(baseCallable)
 
-// const data = await runtime.execute({ frameId: 'hello' })
-
-// console.log(data)
-
-const data = await context.run(
-	{ runtimeId: 'runtime-001' },
-	async () => await runtime.execute({ frameId: 'hello' })
-)
+const data = await runtime.execute({ frameId: 'hello' })
 
 console.log(data)
 
-const moreData = await context.run(
-	{
-		runtimeId: 'runtime-001',
-	},
-	async () => await runtime.execute({ frameId: 'hello' })
-)
+const moreData = await runtime.execute({ frameId: 'hello' })
 
 console.log(moreData)
 

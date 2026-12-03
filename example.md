@@ -253,8 +253,8 @@ Use the instrumentation helpers to collect lifecycle events for frames executed 
 import { Callable, CallableRegistry, Runtime } from '../dist/index.js'
 import {
 	EventCollector,
-	FrameInstrumentation,
 	InstrumentationContext,
+	RuntimeInstrumentation,
 } from '../dist/instrumentation/index.js'
 
 const task = new Callable('task', async ({ data, complete }) => {
@@ -267,19 +267,16 @@ runtime.setDefault(task)
 
 const context = new InstrumentationContext()
 const collector = new EventCollector()
-new FrameInstrumentation(context, collector).install()
+new RuntimeInstrumentation(context, collector).install()
 
-const result = await context.run(
-	{ traceId: 'trace-1', frameId: 'runtime-entry' },
-	() => runtime.execute({ value: 21 })
-)
+const result = await runtime.execute({ value: 21 })
 
 console.log(result.data) // { result: 42 }
 console.log(collector.getEvents().map((event) => event.type))
 // [ 'frame:start', 'frame:completed' ]
 ```
 
-`FrameInstrumentation.install()` patches frame calls globally, while the `InstrumentationContext` determines which calls are recorded. Events include timestamps, trace and frame identifiers, and the callable identifier.
+`RuntimeInstrumentation.install()` patches the runtime boundary and automatically installs frame instrumentation. Applications call `runtime.execute()` directly; the instrumentation layer establishes the async context internally. Events include timestamps, runtime, trace, execution, and frame identifiers where applicable.
 
 ## 6. Serializing and loading a configured runtime
 

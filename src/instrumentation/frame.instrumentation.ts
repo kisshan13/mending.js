@@ -1,59 +1,169 @@
 import { Frame } from '../runtime/frame.js'
-import { InstrumentationContext } from './context.js'
+import { InstrumentationContext, FrameContext } from './context.js'
 import { EventCollector } from './collector.js'
 
+const FRAME_INSTALLATION = Symbol.for('mending.js.frame-instrumentation')
+
+type FrameCall = Frame['call']
+
+interface FrameInstallation {
+	original: FrameCall
+	wrapper: FrameCall
+	handlers: Set<FrameInstrumentation>
+}
+
+function getInstallation(): FrameInstallation | undefined {
+	return (Frame.prototype.call as any)[FRAME_INSTALLATION]
+}
+
 export class FrameInstrumentation {
-    constructor(
-        private context: InstrumentationContext,
-        private collector: EventCollector
-    ) { }
+	private installed = false
 
-    install() {
-        const original = Frame.prototype.call
+	constructor(
+		private context: InstrumentationContext,
+		private collector: EventCollector
+	) {}
 
-        const instrumentation = this
+	install() {
+		if (this.installed) {
+			return this
+		}
 
-        Frame.prototype.call = async function (...args: any[]) {
-            const current = instrumentation.context.getStore()
+		let installation = getInstallation()
 
-            if (!current) {
-                return original.apply(this, args)
-            }
+		if (!installation) {
+			const original = Frame.prototype.call
+			const handlers = new Set<FrameInstrumentation>()
 
-            instrumentation.collector.push({
-                type: 'frame:start',
-                timestamp: Date.now(),
-                frameId: this.getId(),
-                callableId: this.callable.getIdentifier(),
-                ...current
-            })
+			const wrapper = async function (this: Frame, ...args: any[]) {
+				const currentInstallation = getInstallation()
+				const currentHandlers = currentInstallation
+					? Array.from(currentInstallation.handlers)
+					: []
 
-            try {
-                const result = await original.apply(this, args)
+				const invoke = (index: number): Promise<any> => {
+					const handler = currentHandlers[index]
 
-                instrumentation.collector.push({
-                    type: 'frame:completed',
-                    timestamp: Date.now(),
-                    frameId: this.getId(),
-                    callableId: this.callable.getIdentifier(),
-                    ...current
-                })
+					if (!handler) {
+						return original.apply(this, args)
+					}
 
-                return result
-            } catch (error) {
-                instrumentation.collector.push({
-                    type: 'frame:error',
-                    timestamp: Date.now(),
-                    frameId: this.getId(),
-                    callableId: this.callable.getIdentifier(),
-                    ...current,
-                    data: {
-                        error: String(error)
-                    }
-                })
+					return handler.invoke(this, args, () => invoke(index + 1))
+				}
 
-                throw error
-            }
-        }
-    }
+				return invoke(0)
+			} as FrameCall
+
+			Object.defineProperty(wrapper, FRAME_INSTALLATION, {
+				value: {
+					original,
+					wrapper,
+					handlers,
+				},
+			})
+
+			Frame.prototype.call = wrapper
+			installation = getInstallation()
+		}
+
+		installation!.handlers.add(this)
+		this.installed = true
+
+		return this
+	}
+
+	uninstall() {
+		if (!this.installed) {
+			return this
+		}
+
+		const installation = getInstallation()
+		installation?.handlers.delete(this)
+
+		if (
+			installation &&
+			installation.handlers.size === 0 &&
+			Frame.prototype.call === installation.wrapper
+		) {
+			Frame.prototype.call = installation.original
+		}
+
+		this.installed = false
+
+		return this
+	}
+
+	private invoke(
+		frame: Frame,
+		args: any[],
+		next: () => Promise<any>
+	): Promise<any> {
+		const current = this.context.getStore()
+
+		if (!current) {
+			return next()
+		}
+
+		const parentFrameId = current.frameId ?? current.pendingParentFrameId
+
+		if (current.pendingParentFrameId) {
+			delete current.pendingParentFrameId
+		}
+
+		const frameContext: FrameContext = {
+			...current,
+			frameId: frame.getId(),
+			parentFrameId,
+			callableId: frame.callable.getIdentifier(),
+		}
+
+		this.collector.push({
+			type: 'frame:start',
+			timestamp: Date.now(),
+			runtimeId: frameContext.runtimeId,
+			traceId: frameContext.traceId ?? 'unknown',
+			executionId: frameContext.executionId,
+			frameId: frameContext.frameId,
+			parentFrameId: frameContext.parentFrameId,
+			callableId: frameContext.callableId,
+		})
+
+		return this.context.run(frameContext, async () => {
+			try {
+				const result = await next()
+
+				this.collector.push({
+					type: 'frame:completed',
+					timestamp: Date.now(),
+					runtimeId: frameContext.runtimeId,
+					traceId: frameContext.traceId ?? 'unknown',
+					executionId: frameContext.executionId,
+					frameId: frameContext.frameId,
+					parentFrameId: frameContext.parentFrameId,
+					callableId: frameContext.callableId,
+					data: {
+						resultType: result?.type,
+					},
+				})
+
+				return result
+			} catch (error) {
+				this.collector.push({
+					type: 'frame:error',
+					timestamp: Date.now(),
+					runtimeId: frameContext.runtimeId,
+					traceId: frameContext.traceId ?? 'unknown',
+					executionId: frameContext.executionId,
+					frameId: frameContext.frameId,
+					parentFrameId: frameContext.parentFrameId,
+					callableId: frameContext.callableId,
+					data: {
+						error: String(error),
+					},
+				})
+
+				throw error
+			}
+		})
+	}
 }
